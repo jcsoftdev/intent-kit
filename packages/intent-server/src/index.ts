@@ -5,3 +5,4 @@ export { INTERPRETATION_STAGES } from './state.js';
 export type { InterpretationState } from './state.js';
 export * from './stages/index.js';
 export * from './service.js';
+export * from './agent/index.js';

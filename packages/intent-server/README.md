@@ -31,6 +31,36 @@ app.post('/intent', async (request) =>
 
 The principal always comes from your server session, never from the request body.
 
+## Agent
+
+`createIntentAgent` answers the commands your patterns do not cover. You implement one port, `AgentModel`, which returns one move per call:
+
+| Move            | What it does                                                                      |
+| --------------- | --------------------------------------------------------------------------------- |
+| `findAction`    | Searches the capabilities the role can use.                                       |
+| `findPlace`     | Searches the interface map and returns the way there.                             |
+| `lookUp`        | Finds a record by name through an allowed resolver. Returns labels, never ids.    |
+| `act`           | Proposes a capability with text input. The service resolves and validates it.     |
+| `letThemChoose` | Hands the pending question or ambiguity to the person, with server-owned options. |
+| `ask`           | Asks a question in words.                                                         |
+| `finish`        | Answers in words and ends.                                                        |
+
+```ts
+const agent = createIntentAgent({
+  service,
+  map,
+  model,
+  rolesOf,
+  lookUps: [tableResolver, dishResolver],
+  review: (principal, plan, utterance) => reasonToRefuse(plan, utterance),
+  limits: { moves: 8, steps: 6, totalMs: 15_000 },
+});
+
+const outcome = await agent.pursue(principal, utterance, { signal });
+```
+
+A model can be wrong, so nothing it returns is trusted: `act` runs through the same resolution, validation and role checks as any other draft, destructive steps ask the person first, and a change already done for the same goal is not repeated. Labels and earlier answers reach the model as single plain lines; treat them as data in your prompt.
+
 ## Ports to implement
 
 | Port               | Responsibility                                                                               |

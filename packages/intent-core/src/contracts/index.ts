@@ -4,6 +4,8 @@ export * from './failure.js';
 export * from './descriptor.js';
 export * from './interpretation.js';
 export * from './entities.js';
+export * from './goal.js';
+export * from './interface-map.js';
 export * from './ports.js';
 export * from './pipeline.js';
 export * from './action.js';

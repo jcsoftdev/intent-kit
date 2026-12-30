@@ -7,6 +7,7 @@ export interface ExecutablePlan {
   readonly draft: Draft;
   readonly source: 'text' | 'voice';
   readonly heard?: string;
+  readonly confirm?: true;
 }
 
 export type Presentation =

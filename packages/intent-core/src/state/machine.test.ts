@@ -37,6 +37,12 @@ const clarifying: SessionState = {
   interpretation: incomplete,
 };
 const unsupported: SessionState = { name: 'unsupported', suggestions: [] };
+const replied: SessionState = {
+  name: 'replied',
+  message: 'Which one?',
+  expectsAnswer: true,
+  options: [],
+};
 const awaiting: SessionState = { name: 'awaitingConfirmation', planId: 'p1' };
 const executingUnsent: SessionState = {
   name: 'executing',
@@ -63,13 +69,21 @@ const undone: SessionState = { name: 'undone', planId: 'p1' };
 const cancelled: SessionState = { name: 'cancelled' };
 const failed: SessionState = { name: 'failed', failure };
 
-const terminals: readonly SessionState[] = [completed, undone, cancelled, failed, unsupported];
+const terminals: readonly SessionState[] = [
+  completed,
+  undone,
+  cancelled,
+  failed,
+  unsupported,
+  replied,
+];
 const allStates: readonly SessionState[] = [
   idle,
   capturing,
   interpreting,
   clarifying,
   unsupported,
+  replied,
   awaiting,
   executingUnsent,
   executingSentCancellable,
@@ -233,12 +247,19 @@ describe('no-ops', () => {
 const EXECUTING = ['executing(unsent)', 'executing(sent,cancellable)', 'executing(sent,fixed)'];
 
 const EXPECTED_CHANGES: readonly string[] = [
-  ...['idle', 'completed', 'undone', 'cancelled', 'failed', 'unsupported'].map(
+  ...['idle', 'completed', 'undone', 'cancelled', 'failed', 'unsupported', 'replied'].map(
     (name) => `${name}+capture.started`,
   ),
-  ...['idle', 'capturing', 'completed', 'undone', 'cancelled', 'failed', 'unsupported'].map(
-    (name) => `${name}+capture.submitted`,
-  ),
+  ...[
+    'idle',
+    'capturing',
+    'completed',
+    'undone',
+    'cancelled',
+    'failed',
+    'unsupported',
+    'replied',
+  ].map((name) => `${name}+capture.submitted`),
   'interpreting+interpretation.received',
   'clarifying+answer.submitted',
   ...['interpreting', 'clarifying', 'executing(unsent)'].map(
@@ -251,7 +272,7 @@ const EXPECTED_CHANGES: readonly string[] = [
   'executing(unsent)+execution.sent',
   ...EXECUTING.map((name) => `${name}+presentation.started`),
   ...[...EXECUTING, 'presenting'].map((name) => `${name}+action.settled`),
-  ...['idle', 'completed', 'undone', 'cancelled', 'failed', 'unsupported'].map(
+  ...['idle', 'completed', 'undone', 'cancelled', 'failed', 'unsupported', 'replied'].map(
     (name) => `${name}+undo.started`,
   ),
   'undoing+undo.finished',
@@ -267,11 +288,20 @@ const EXPECTED_CHANGES: readonly string[] = [
   ...[...terminals, undoing].map((state) => `${state.name}+reset`),
 ];
 
+test('a reply keeps its message and defaults to no options', () => {
+  expect(
+    transition(
+      interpreting,
+      received({ status: 'replied', message: 'Which one?', expectsAnswer: true }),
+    ),
+  ).toEqual(replied);
+});
+
 describe('predicates', () => {
-  test('isTerminal is true exactly for completed, undone, cancelled, failed, unsupported', () => {
+  test('isTerminal is true exactly for completed, undone, cancelled, failed, unsupported, replied', () => {
     const terminalNames = allStates.filter(isTerminal).map(interpretingNames);
     expect([...new Set(terminalNames)].sort()).toEqual(
-      ['cancelled', 'completed', 'failed', 'undone', 'unsupported'].sort(),
+      ['cancelled', 'completed', 'failed', 'replied', 'undone', 'unsupported'].sort(),
     );
   });
 

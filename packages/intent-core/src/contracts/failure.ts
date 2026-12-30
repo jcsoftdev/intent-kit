@@ -74,6 +74,7 @@ export const DEFINITION_ERROR_REASONS = [
   'UNDECLARED_PROVIDE',
   'NEXT_CALLED_TWICE',
   'DUPLICATE_TARGET',
+  'INVALID_PLACE',
 ] as const;
 
 export type DefinitionErrorReason = (typeof DEFINITION_ERROR_REASONS)[number];

@@ -1,6 +1,6 @@
 {
   "name": "@jcsoftdev/intent-testing",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Fakes and contract suites for the intent kit ports.",
   "author": "jcsoftdev",
   "license": "UNLICENSED",

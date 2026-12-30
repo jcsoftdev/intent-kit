@@ -76,7 +76,11 @@ const ordersCreate: AnyDescriptor = {
 const waiter: Principal = { active: 'waiter', granted: ['waiter'] };
 
 const orderPlan = (
-  overrides: { readonly source?: 'text' | 'voice'; readonly version?: number } = {},
+  overrides: {
+    readonly source?: 'text' | 'voice';
+    readonly version?: number;
+    readonly confirm?: true;
+  } = {},
 ) => ({
   planId: 'p-1',
   draft: {
@@ -86,6 +90,7 @@ const orderPlan = (
   },
   source: overrides.source ?? 'text',
   ...(overrides.source === 'voice' ? { heard: 'cierra la caja' } : {}),
+  ...(overrides.confirm ? { confirm: overrides.confirm } : {}),
 });
 
 interface Options {
@@ -285,6 +290,12 @@ test('already on the destination route → zero navigations, still revealed', as
   await h.run();
   expect(h.navigations).toEqual([]);
   expect(h.revealed).toEqual(['my-order:o-1']);
+});
+
+test('a plan can ask for a confirmation its capability would skip, never the other way round', async () => {
+  const asked = harness();
+  await asked.run(orderPlan({ confirm: true }));
+  expect(asked.confirmations).toHaveLength(1);
 });
 
 test('whenIrreversible + reversibility none + voice → confirmation requested with heard; declined → CONFIRMATION_DECLINED and the effect never ran', async () => {

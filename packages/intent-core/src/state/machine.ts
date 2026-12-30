@@ -8,6 +8,7 @@ const TERMINAL_NAMES: ReadonlySet<Name> = new Set([
   'cancelled',
   'failed',
   'unsupported',
+  'replied',
 ]);
 
 const CAPTURE_START_FROM: ReadonlySet<Name> = new Set(['idle']);
@@ -58,9 +59,7 @@ function reduce(state: SessionState, event: SessionEvent): SessionState | undefi
       return startsFrom(CAPTURE_SUBMIT_FROM, state) ? { name: 'interpreting' } : undefined;
     case 'interpretation.received':
       if (state.name !== 'interpreting') return undefined;
-      return event.interpretation.status === 'unsupported'
-        ? { name: 'unsupported', suggestions: event.interpretation.suggestions }
-        : { name: 'clarifying', interpretation: event.interpretation };
+      return receive(event.interpretation);
     case 'answer.submitted':
       return state.name === 'clarifying' ? { name: 'interpreting' } : undefined;
     case 'retry.started':
@@ -93,6 +92,25 @@ function reduce(state: SessionState, event: SessionEvent): SessionState | undefi
       return isTerminal(state) ? undefined : { name: 'failed', failure: event.failure };
     case 'reset':
       return isTerminal(state) || state.name === 'undoing' ? { name: 'idle' } : undefined;
+  }
+}
+
+function receive(
+  interpretation: Extract<SessionEvent, { type: 'interpretation.received' }>['interpretation'],
+): SessionState {
+  switch (interpretation.status) {
+    case 'unsupported':
+      return { name: 'unsupported', suggestions: interpretation.suggestions };
+    case 'replied':
+      return {
+        name: 'replied',
+        message: interpretation.message,
+        expectsAnswer: interpretation.expectsAnswer,
+        options: interpretation.options ?? [],
+      };
+    case 'incomplete':
+    case 'ambiguous':
+      return { name: 'clarifying', interpretation };
   }
 }
 

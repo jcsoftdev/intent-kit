@@ -6,3 +6,4 @@ export * from './policy/index.js';
 export * from './state/index.js';
 export * from './action/index.js';
 export * from './session/index.js';
+export * from './interface-map/index.js';

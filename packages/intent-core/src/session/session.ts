@@ -242,6 +242,7 @@ export function createIntentSession<TPrincipal, TRole extends string>(
     draft: interpretation.draft,
     source: run.command.source,
     ...(run.command.source === 'voice' ? { heard: run.command.text } : {}),
+    ...(interpretation.confirm === true ? { confirm: true } : {}),
   });
 
   const runAction = async (run: Run<TRole>, plan: ExecutablePlan): Promise<void> => {

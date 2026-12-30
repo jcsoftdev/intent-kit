@@ -2,6 +2,7 @@ export * from './paths.js';
 export * from './schema-operations.js';
 export * from './json-schema.js';
 export * from './text.js';
+export * from './word-search.js';
 export * from './template.js';
 export * from './clock.js';
 export * from './ids.js';

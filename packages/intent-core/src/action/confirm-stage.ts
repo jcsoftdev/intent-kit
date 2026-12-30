@@ -26,7 +26,7 @@ export const createConfirmStage = <TPrincipal, TRole extends string>(
   async run(context, next) {
     const plan = context.get('plan');
     const descriptor = context.get('descriptor');
-    if (!requiresConfirmation(descriptor, plan.source)) {
+    if (plan.confirm !== true && !requiresConfirmation(descriptor, plan.source)) {
       return next();
     }
     context.get('lifecycle').confirming(plan.planId);

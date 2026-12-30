@@ -1,3 +1,4 @@
+import type { GoalTrail, Pursues } from './goal.js';
 import type { JsonObject } from './json.js';
 
 export interface CapabilityManifestEntry {
@@ -13,7 +14,12 @@ export interface InterpretRequest {
   readonly locale: string;
   readonly source: 'text' | 'voice';
   readonly catalog: readonly CapabilityManifestEntry[];
-  readonly context: { readonly routeId?: string; readonly selected?: { readonly entity: string } };
+  readonly context: {
+    readonly routeId?: string;
+    readonly params?: Readonly<Record<string, string>>;
+    readonly selected?: { readonly entity: string };
+    readonly trail?: GoalTrail;
+  };
 }
 
 export interface Proposal {
@@ -60,23 +66,34 @@ export type AmbiguityCandidate =
   | { readonly kind: 'capability'; readonly capabilityId: string; readonly label: string }
   | { readonly kind: 'entity'; readonly path: string; readonly option: ClosedOption };
 
+export interface PursuitMarks {
+  readonly confirm?: true;
+  readonly pursues?: Pursues;
+}
+
 export type Interpretation =
-  | {
+  | ({
       readonly status: 'complete';
       readonly planId: string;
       readonly draft: Draft;
       readonly summary: string;
       readonly source: InterpretationOrigin;
-    }
-  | {
+    } & PursuitMarks)
+  | ({
       readonly status: 'incomplete';
       readonly draft: Draft;
       readonly missing: readonly MissingField[];
-    }
-  | {
+    } & PursuitMarks)
+  | ({
       readonly status: 'ambiguous';
       readonly draft?: Draft;
       readonly candidates: readonly AmbiguityCandidate[];
+    } & PursuitMarks)
+  | {
+      readonly status: 'replied';
+      readonly message: string;
+      readonly expectsAnswer: boolean;
+      readonly options?: readonly string[];
     }
   | { readonly status: 'unsupported'; readonly suggestions: readonly string[] };
 

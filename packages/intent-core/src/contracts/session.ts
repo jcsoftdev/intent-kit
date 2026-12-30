@@ -10,6 +10,12 @@ export type SessionState =
       readonly name: 'clarifying';
       readonly interpretation: Extract<Interpretation, { status: 'incomplete' | 'ambiguous' }>;
     }
+  | {
+      readonly name: 'replied';
+      readonly message: string;
+      readonly expectsAnswer: boolean;
+      readonly options: readonly string[];
+    }
   | { readonly name: 'unsupported'; readonly suggestions: readonly string[] }
   | { readonly name: 'awaitingConfirmation'; readonly planId: string }
   | {

@@ -34,6 +34,8 @@ The root entry exports the fakes (`createFakeRouter`, `createInMemoryEntityResol
 
 Labels should also resolve back to their own id; the suites do not require it, because a display label is allowed, but such a label costs an extra question on number-word dishes.
 
+`createScriptedAgentModel` replays a list of agent moves and records what the model was told. It checks the loop, not the judgement of a real model.
+
 ## License
 
 Proprietary. Copyright © 2026 jcsoftdev. All rights reserved. See [LICENSE](./LICENSE).

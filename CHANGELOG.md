@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Add an interface map: `createInterfaceMap` declares the screens, sections, tabs, dialogs, lists and controls of an app, including the ones that are not rendered, with what each holds, who can see it and how to open it. `auditInterfaceMap` lists the routes and capabilities the map leaves out, so a test can keep it complete.
+- Add an agent: `createIntentAgent` lets a model search the catalog and the map, look up records by name, and propose one validated step at a time. It never receives ids and never skips a role check.
+- Add `createGoalPursuit`, which wraps a session and its interpretation client so a goal continues step by step with the outcome of each one, and a refused step can be corrected.
+- Add the `replied` interpretation and session state, for a question or an answer in words. Exhaustive switches over `SessionState` or `Interpretation` need a new case.
+- A plan can carry `confirm: true` to ask for a confirmation its capability would skip. It cannot remove one.
+- Add `InterpretationService.catalogFor`, `createPlaceResolver`, `createWordSearch` and `createScriptedAgentModel`.
+- Every package moves to 0.3.0 in lockstep.
+
 ## 0.2.1
 
 - Every package is now proprietary: the license changes from MIT to all rights reserved (`UNLICENSED`). Versions 0.1.0 and 0.2.0 were published under MIT.

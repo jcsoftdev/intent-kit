@@ -25,6 +25,7 @@ import type {
   EntityResolver,
 } from '@jcsoftdev/intent-core';
 import { createServerCatalog } from './catalog/server-catalog.js';
+import type { ServerCatalogView } from './catalog/server-catalog.js';
 import { defaultInterpretationCopy } from './copy.js';
 import type { InterpretationCopy } from './copy.js';
 import { createAuthorizeStage } from './stages/authorize-stage.js';
@@ -74,6 +75,7 @@ export interface InterpretationServiceConfig<TPrincipal, TRole extends string> {
 
 export interface InterpretationService<TPrincipal> {
   readonly stages: readonly StageName[];
+  catalogFor(principal: TPrincipal): ServerCatalogView;
   interpret(
     principal: TPrincipal,
     input: InterpretationInput,
@@ -81,6 +83,7 @@ export interface InterpretationService<TPrincipal> {
   ): Promise<Outcome<Interpretation>>;
 }
 
+const NO_CAPABILITIES: ServerCatalogView = { entries: [], get: () => undefined };
 const PIPELINE_NAME = 'interpretation';
 const UNTRUSTED_ORIGIN: InterpretationOrigin = 'interpreter';
 
@@ -171,6 +174,10 @@ export function createInterpretationService<TPrincipal, TRole extends string>(
   const pipeline = (config.customize ? config.customize(base) : base).build();
   return {
     stages: pipeline.stages,
+    catalogFor(principal) {
+      const { active, granted } = config.rolesOf(principal);
+      return granted.includes(active) ? catalog.viewFor(active) : NO_CAPABILITIES;
+    },
     async interpret(principal, input, options) {
       const outcome = await pipeline.run(seedFor(principal, input), options);
       events.emit(settledEvent(outcome));

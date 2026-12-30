@@ -50,6 +50,45 @@ const session = kit.createSession();
 await session.submit({ text: 'pedido de arroz con pollo para la mesa 3', source: 'text' });
 ```
 
+## Interface map
+
+Declare where everything is, whether or not it is on screen:
+
+```ts
+const map = createInterfaceMap({
+  capabilities,
+  places: [
+    {
+      id: 'floor.table',
+      kind: 'dialog',
+      title: 'Table panel',
+      purpose: 'The open order of one table',
+      holds: ['dishes', 'guests', 'bill'],
+      within: 'floor',
+      address: { routeId: 'floor', params: { table: '*' } },
+      opening: { by: 'capability', capabilityId: 'tables.open' },
+      roles: ['waiter'],
+    },
+  ],
+});
+
+map.search('where is the bill', { role: 'waiter' });
+map.directionsTo('floor.table', { routeId: 'floor' });
+map.actionsAt('floor.table', 'waiter');
+```
+
+A capability belongs to the most specific place its `destination` leads to, or to the places that list it in `actions`. Call `auditInterfaceMap({ map, capabilities, routeIds })` in a test and expect `[]`: it reports routes without a place, capabilities that lead nowhere on the map, and roles that would be sent to a place they cannot see.
+
+## Pursuing a goal
+
+```ts
+const pursuit = createGoalPursuit({ maxSteps: 6 });
+const kit = createIntentKit({ ...ports, interpretation: pursuit.client(interpretation) });
+const session = pursuit.session(kit.createSession());
+```
+
+When an interpretation is marked `pursues: 'nextStep'`, the session submits the same goal again with a trail of what was done. A step the app refused without doing anything goes back to be corrected. Declining a confirmation, cancelling, a retryable failure or a write that may have happened ends the goal. After a `replied` state that expects an answer, the next command is sent as that answer.
+
 ## Ports to implement
 
 | Port                   | Responsibility                                                                |
