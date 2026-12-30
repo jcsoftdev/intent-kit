@@ -52,6 +52,7 @@ const agent = createIntentAgent({
   model,
   rolesOf,
   lookUps: [tableResolver, dishResolver],
+  privateEntities: ['customer'],
   review: (principal, plan, utterance) => reasonToRefuse(plan, utterance),
   limits: { moves: 8, steps: 6, totalMs: 15_000 },
 });

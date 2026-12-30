@@ -81,37 +81,59 @@ export const optionView = ({ label, detail }: ClosedOption): OptionView => ({
 export const optionViews = (options: readonly ClosedOption[]): readonly OptionView[] =>
   options.slice(0, OPTIONS_SHOWN).map(optionView);
 
+export type IsPrivatePath = (path: string) => boolean;
+
+export const PRIVATE_OPTION: OptionView = { label: '[private]' };
+
+const maskedViews = (
+  options: readonly ClosedOption[],
+  isPrivate: boolean,
+): readonly OptionView[] =>
+  isPrivate ? options.slice(0, OPTIONS_SHOWN).map(() => PRIVATE_OPTION) : optionViews(options);
+
 export const missingViews = (
   value: Extract<Clarifiable, { status: 'incomplete' }>,
+  isPrivatePath: IsPrivatePath,
 ): readonly MissingView[] =>
   value.missing.map(({ path, prompt, options }) => ({
     path,
     prompt: plainLine(prompt),
-    options: optionViews(options ?? []),
+    options: maskedViews(options ?? [], isPrivatePath(path)),
   }));
 
 export const candidateViews = (
   value: Extract<Clarifiable, { status: 'ambiguous' }>,
+  isPrivatePath: IsPrivatePath,
 ): readonly OptionView[] =>
-  optionViews(
-    value.candidates.map((candidate) =>
+  value.candidates
+    .slice(0, OPTIONS_SHOWN)
+    .map((candidate) =>
       candidate.kind === 'entity'
-        ? candidate.option
-        : { id: candidate.capabilityId, label: candidate.label },
-    ),
-  );
+        ? isPrivatePath(candidate.path)
+          ? PRIVATE_OPTION
+          : optionView(candidate.option)
+        : optionView({ id: candidate.capabilityId, label: candidate.label }),
+    );
 
-export const stepView = (step: GoalStep): GoalStep =>
+const actionStepView = (
+  step: Extract<GoalStep, { kind: 'action' }>,
+  isPrivate: boolean,
+): GoalStep => {
+  const { summary, result, ...outcome } = step;
+  return {
+    ...outcome,
+    ...(summary === undefined || isPrivate
+      ? {}
+      : { summary: plainLine(summary, STEP_TEXT_LENGTH) }),
+    ...(result === undefined || isPrivate ? {} : { result: plainLine(result, STEP_TEXT_LENGTH) }),
+  };
+};
+
+export const stepView = (step: GoalStep, isPrivate: boolean): GoalStep =>
   step.kind === 'question'
     ? {
         kind: 'question',
         question: plainLine(step.question, STEP_TEXT_LENGTH),
         answer: plainLine(step.answer, STEP_TEXT_LENGTH),
       }
-    : {
-        ...step,
-        ...(step.summary === undefined
-          ? {}
-          : { summary: plainLine(step.summary, STEP_TEXT_LENGTH) }),
-        ...(step.result === undefined ? {} : { result: plainLine(step.result, STEP_TEXT_LENGTH) }),
-      };
+    : actionStepView(step, isPrivate);

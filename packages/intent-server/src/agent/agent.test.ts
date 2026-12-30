@@ -260,6 +260,48 @@ describe('what the model is told', () => {
   });
 });
 
+describe('private records', () => {
+  const privateEntities = ['table'];
+
+  test('are offered to the person but never named to the model', async () => {
+    const h = harness([act('tables.open', { tableId: 'table 5' }), { tool: 'letThemChoose' }], {
+      privateEntities,
+    });
+    expect(valueOf(await h.pursue())).toMatchObject({
+      status: 'ambiguous',
+      candidates: [{ option: { label: 'Table 5' } }, { option: { label: 'Table 5' } }],
+    });
+    expect(h.lastSeen()).toEqual({
+      result: 'choices',
+      options: [{ label: '[private]' }, { label: '[private]' }],
+    });
+  });
+
+  test('cannot be looked up', async () => {
+    const h = harness([{ tool: 'lookUp', entity: 'table', text: 'table 4' }, finish], {
+      privateEntities,
+    });
+    await h.pursue();
+    expect(h.model.requests().at(0)?.entities).toEqual([]);
+    expect(h.lastSeen()).toMatchObject({ result: 'refused' });
+  });
+
+  test('are left out of the steps already taken', async () => {
+    const h = harness([finish], { privateEntities });
+    const step: GoalStep = {
+      kind: 'action',
+      capabilityId: 'tables.open',
+      outcome: 'done',
+      summary: 'Open table 4',
+      result: 'Table 4 is open',
+    };
+    await h.pursue(host, { trail: { goal: 'open table four', steps: [step] } });
+    expect(h.model.requests().at(0)?.steps).toEqual([
+      { kind: 'action', capabilityId: 'tables.open', outcome: 'done' },
+    ]);
+  });
+});
+
 describe('acting', () => {
   test('returns a plan with the server id and hands later failures back', async () => {
     const h = harness([act('tables.open', { tableId: 'table 4' })]);

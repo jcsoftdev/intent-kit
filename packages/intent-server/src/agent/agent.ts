@@ -1,9 +1,15 @@
-import { createWordSearch, requiresConfirmation, systemClock } from '@jcsoftdev/intent-core';
+import {
+  createWordSearch,
+  parsePath,
+  requiresConfirmation,
+  systemClock,
+} from '@jcsoftdev/intent-core';
 import type {
   Clock,
   CurrentAddress,
   EntityResolver,
   Failure,
+  GoalStep,
   GoalTrail,
   InterfaceMap,
   Interpretation,
@@ -51,6 +57,7 @@ export interface IntentAgentConfig<TPrincipal, TRole extends string> {
   readonly model: AgentModel;
   readonly rolesOf: (principal: TPrincipal) => PrincipalRoles<TRole>;
   readonly lookUps?: readonly EntityResolver<TPrincipal>[];
+  readonly privateEntities?: readonly string[];
   readonly review?: (
     principal: TPrincipal,
     plan: CompletePlan,
@@ -131,6 +138,24 @@ const addressOf = ({ context }: Utterance): CurrentAddress | undefined =>
         ...(context.params === undefined ? {} : { params: context.params }),
       };
 
+const WILDCARD_SEGMENT = '[]';
+
+const matchesPath = (declared: string, concrete: string): boolean => {
+  const expected = parsePath(declared);
+  const actual = parsePath(concrete);
+  return (
+    expected.length <= actual.length &&
+    expected.every((segment, at) => segment === WILDCARD_SEGMENT || segment === actual[at])
+  );
+};
+
+const isPrivatePathOf =
+  (entry: CatalogEntry, privateEntities: ReadonlySet<string>) =>
+  (path: string): boolean =>
+    entry.descriptor.entities.some(
+      (mention) => privateEntities.has(mention.entity) && matchesPath(mention.path, path),
+    );
+
 const marksFor = (entry: CatalogEntry, isLast: boolean): PursuitMarks => ({
   ...(requiresConfirmation(entry.descriptor, 'voice') ? { confirm: true } : {}),
   pursues: isLast ? 'correction' : 'nextStep',
@@ -142,7 +167,19 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
   const limits = { ...DEFAULT_AGENT_LIMITS, ...config.limits };
   const clock = config.clock ?? systemClock;
   const { map, model, service } = config;
-  const lookUps = new Map((config.lookUps ?? []).map((resolver) => [resolver.entity, resolver]));
+  const privateEntities = new Set(config.privateEntities ?? []);
+  const lookUps = new Map(
+    (config.lookUps ?? [])
+      .filter(({ entity }) => !privateEntities.has(entity))
+      .map((resolver) => [resolver.entity, resolver]),
+  );
+
+  const namesSomethingPrivate = (step: GoalStep, view: ServerCatalogView): boolean =>
+    step.kind === 'action' &&
+    (view
+      .get(step.capabilityId)
+      ?.descriptor.entities.some(({ entity }) => privateEntities.has(entity)) ??
+      false);
 
   const evaluate = async (
     principal: TPrincipal,
@@ -174,6 +211,7 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
     }
     const { value } = outcome;
     const marks = marksFor(entry, move.isLast);
+    const isPrivatePath = isPrivatePathOf(entry, privateEntities);
     switch (value.status) {
       case 'complete': {
         if (wasAlreadyDone(utterance.context.trail, entry, value)) {
@@ -186,12 +224,12 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
       }
       case 'incomplete':
         return {
-          observation: { result: 'missing', fields: missingViews(value) },
+          observation: { result: 'missing', fields: missingViews(value, isPrivatePath) },
           pending: { ...value, ...marks },
         };
       case 'ambiguous':
         return {
-          observation: { result: 'choices', options: candidateViews(value) },
+          observation: { result: 'choices', options: candidateViews(value, isPrivatePath) },
           pending: { ...value, ...marks },
         };
       case 'replied':
@@ -236,7 +274,9 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
     const from = addressOf(utterance);
     const here = from === undefined ? undefined : map.placeAt(from);
     const goal = utterance.context.trail?.goal ?? utterance.text;
-    const steps = (utterance.context.trail?.steps ?? []).map(stepView);
+    const steps = (utterance.context.trail?.steps ?? []).map((step) =>
+      stepView(step, namesSomethingPrivate(step, view)),
+    );
     let pending: Clarifiable | undefined;
 
     const actionsFor = (query: string): AgentObservation => ({
