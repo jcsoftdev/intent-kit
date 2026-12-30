@@ -8,6 +8,7 @@ import type {
   PlaceStep,
 } from '@jcsoftdev/intent-core';
 import type { CatalogEntry } from '../catalog/server-catalog.js';
+import { describeInput } from './describe-input.js';
 import type {
   ActionView,
   Clarifiable,
@@ -33,13 +34,19 @@ export const pathOf = (map: InterfaceMap, place: AnyPlace): string =>
     .map(({ title }) => title)
     .join(PATH_SEPARATOR);
 
-export const actionView = (entry: CatalogEntry, map: InterfaceMap, role: string): ActionView => {
+export const actionView = (
+  entry: CatalogEntry,
+  map: InterfaceMap,
+  role: string,
+  unsaid: readonly string[] = [],
+): ActionView => {
   const { descriptor, manifest } = entry;
   return {
     id: descriptor.id,
     description: descriptor.description,
     examples: descriptor.examples.slice(0, EXAMPLES_SHOWN),
     inputJsonSchema: manifest.inputJsonSchema,
+    takes: describeInput(manifest.inputJsonSchema, descriptor, unsaid),
     records: descriptor.entities.map(({ path, entity }) => ({ path, entity })),
     changesData: descriptor.risk !== 'read',
     asksFirst: requiresConfirmation(descriptor, 'voice'),

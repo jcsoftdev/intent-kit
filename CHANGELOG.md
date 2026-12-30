@@ -10,6 +10,7 @@
 - Add `InterpretationService.catalogFor`, `createPlaceResolver`, `createWordSearch` and `createScriptedAgentModel`.
 - An ambiguous interpretation carries `noneMatches: true` when no record has the name that was given and the options are only the nearest ones.
 - What the agent observes explains itself: which field a choice is for, why a move could not be read, and which actions exist for another role (`capabilities`). `ignoredWords` leaves filler words out of the action and place searches.
+- `renderAgentRequest` writes what a model needs as short plain text: one line per action with its fields (`describeInput`), nothing shown twice, and every turn only adds to the previous one so a provider can reuse its cached prefix. `unsaidInputs` leaves out fields the app fills by itself.
 - Every package moves to 0.3.0 in lockstep.
 
 ## 0.2.1

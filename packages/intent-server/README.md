@@ -62,6 +62,8 @@ const agent = createIntentAgent({
 const outcome = await agent.pursue(principal, utterance, { signal });
 ```
 
+`renderAgentRequest(request, { facts, clean })` turns each request into short text for your prompt. It writes one line per action, never repeats one, and only adds to what the previous turn said, so a provider that caches prefixes charges the start once.
+
 A model can be wrong, so nothing it returns is trusted: `act` runs through the same resolution, validation and role checks as any other draft, destructive steps ask the person first, and a change already done for the same goal is not repeated. Labels and earlier answers reach the model as single plain lines; treat them as data in your prompt.
 
 ## Ports to implement

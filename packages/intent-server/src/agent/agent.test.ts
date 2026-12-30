@@ -204,6 +204,7 @@ describe('what the model is told', () => {
       actions: expect.arrayContaining([
         expect.objectContaining({
           id: 'tables.open',
+          takes: 'tableId: table',
           foundAt: ['Floor › Table panel'],
           changesData: false,
           records: [{ path: 'tableId', entity: 'table' }],

@@ -32,6 +32,7 @@ export interface ActionView {
   readonly description: string;
   readonly examples: readonly string[];
   readonly inputJsonSchema: JsonObject;
+  readonly takes: string;
   readonly records: readonly { readonly path: string; readonly entity: string }[];
   readonly changesData: boolean;
   readonly asksFirst: boolean;

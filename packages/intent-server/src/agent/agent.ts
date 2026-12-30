@@ -60,6 +60,7 @@ export interface IntentAgentConfig<TPrincipal, TRole extends string> {
   readonly rolesOf: (principal: TPrincipal) => PrincipalRoles<TRole>;
   readonly lookUps?: readonly EntityResolver<TPrincipal>[];
   readonly privateEntities?: readonly string[];
+  readonly unsaidInputs?: ReadonlyMap<string, readonly string[]>;
   readonly review?: (
     principal: TPrincipal,
     plan: CompletePlan,
@@ -83,7 +84,7 @@ type MoveOutcome =
   | { readonly settled: Outcome<Interpretation> }
   | { readonly observation: AgentObservation; readonly pending?: Clarifiable };
 
-const ACTIONS_SHOWN = 8;
+const ACTIONS_SHOWN = 12;
 const PLACES_SHOWN = 4;
 const REPEATS_ALLOWED = 2;
 const ALIAS_WEIGHT = 1.5;
@@ -326,12 +327,14 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
     );
     const actionsFor = (query: string, known: readonly CatalogEntry[] = []): AgentObservation => {
       const found = actions.search(query, { limit: ACTIONS_SHOWN });
-      const reserved = everyAction
-        .search(query, { limit: RESERVED_SHOWN })
-        .filter(({ roles }) => !roles.includes(role));
+      const closest = everyAction.search(query, { limit: RESERVED_SHOWN });
+      const firstAllowed = closest.findIndex(({ roles }) => roles.includes(role));
+      const reserved = firstAllowed === -1 ? closest : closest.slice(0, firstAllowed);
       return {
         result: 'actions',
-        actions: [...new Set([...known, ...found])].map((entry) => actionView(entry, map, role)),
+        actions: [...new Set([...found, ...known])].map((entry) =>
+          actionView(entry, map, role, config.unsaidInputs?.get(entry.descriptor.id)),
+        ),
         ...(reserved.length === 0
           ? {}
           : { notForThisRole: reserved.map(({ description }) => description) }),
