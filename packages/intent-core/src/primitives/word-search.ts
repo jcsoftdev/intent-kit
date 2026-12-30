@@ -26,6 +26,10 @@ const wordsOf = (text: string): readonly string[] =>
     .split(' ')
     .filter((word) => word.length >= SHORTEST_WORD || /\d/.test(word));
 
+export interface WordSearchOptions {
+  readonly ignoredWords?: readonly string[];
+}
+
 const sharedPrefixLength = (a: string, b: string): number => {
   let length = 0;
   while (length < a.length && length < b.length && a[length] === b[length]) {
@@ -56,7 +60,11 @@ export interface WordSearch<TItem> {
 
 export const createWordSearch = <TItem>(
   documents: readonly SearchDocument<TItem>[],
+  { ignoredWords = [] }: WordSearchOptions = {},
 ): WordSearch<TItem> => {
+  const ignored = new Set(ignoredWords.flatMap(wordsOf));
+  const askedIn = (query: string): readonly string[] =>
+    [...new Set(wordsOf(query))].filter((word) => !ignored.has(word));
   const indexed = documents.map(({ item, fields }) => ({
     item,
     words: fields.flatMap(({ text, weight }) => wordsOf(text).map((word) => ({ word, weight }))),
@@ -67,7 +75,7 @@ export const createWordSearch = <TItem>(
   };
   return {
     search(query, { limit = DEFAULT_LIMIT, accepts = () => true } = {}) {
-      const asked = [...new Set(wordsOf(query))].map((word) => ({ word, rarity: rarityOf(word) }));
+      const asked = askedIn(query).map((word) => ({ word, rarity: rarityOf(word) }));
       return indexed
         .filter(({ item }) => accepts(item))
         .map(({ item, words }, position) => ({

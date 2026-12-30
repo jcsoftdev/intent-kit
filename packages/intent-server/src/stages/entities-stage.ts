@@ -90,7 +90,11 @@ type PathResult =
       readonly answered?: boolean;
       readonly labelRoundTrips?: boolean;
     }
-  | { readonly kind: 'ambiguous'; readonly options: readonly ClosedOption[] }
+  | {
+      readonly kind: 'ambiguous';
+      readonly options: readonly ClosedOption[];
+      readonly noneMatches?: true;
+    }
   | { readonly kind: 'skipped' }
   | { readonly kind: 'failed'; readonly outcome: Outcome<never> };
 
@@ -195,7 +199,9 @@ const chooseAmongReadings = (
   const options = offeredOptions(readings);
   const withCandidates = readings.filter(hasCandidates);
   if (withCandidates.length === 0) {
-    return options.length > 0 ? { kind: 'ambiguous', options } : NOT_FOUND_RESULT;
+    return options.length > 0
+      ? { kind: 'ambiguous', options, noneMatches: true }
+      : NOT_FOUND_RESULT;
   }
   const allFound = withCandidates.every(({ lookup }) => lookup.kind === 'found');
   const [first] = withCandidates;
@@ -270,18 +276,20 @@ const pathItemsOf = (
 interface PendingAmbiguity {
   readonly path: string;
   readonly options: readonly ClosedOption[];
+  readonly noneMatches?: true;
 }
 
 const ambiguityAt = (
   draft: Draft,
   input: unknown,
-  { path, options }: PendingAmbiguity,
+  { path, options, noneMatches }: PendingAmbiguity,
 ): Outcome<Interpretation> => ({
   ok: true,
   value: {
     status: 'ambiguous',
     draft: { ...draft, input },
     candidates: options.map((option) => ({ kind: 'entity', path, option })),
+    ...(noneMatches === undefined ? {} : { noneMatches }),
   },
 });
 
@@ -370,7 +378,11 @@ export const createEntitiesStage = <TPrincipal>(config: {
           return pickOption(answer, lookup.options);
         }
         return lookup.options.length > 0
-          ? { kind: 'ambiguous', options: lookup.options }
+          ? {
+              kind: 'ambiguous',
+              options: lookup.options,
+              ...(lookup.kind === 'notFound' ? { noneMatches: true } : {}),
+            }
           : NOT_FOUND_RESULT;
       };
       const resolveSplit = async (
@@ -460,7 +472,12 @@ export const createEntitiesStage = <TPrincipal>(config: {
           return result.outcome;
         }
         if (result.kind === 'ambiguous') {
-          const current: PendingAmbiguity = { path: item.path, options: result.options };
+          const { options, noneMatches } = result;
+          const current: PendingAmbiguity = {
+            path: item.path,
+            options,
+            ...(noneMatches === undefined ? {} : { noneMatches }),
+          };
           if (item.split) {
             return ambiguityAt(draft, draftInput, current);
           }

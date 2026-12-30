@@ -7,6 +7,7 @@ import { closestPlace, destinationsOf } from './destinations.js';
 export interface InterfaceMapConfig {
   readonly places: readonly AnyPlace[];
   readonly capabilities: readonly AnyDescriptor[];
+  readonly ignoredWords?: readonly string[];
 }
 
 const NAME_WEIGHT = 3;
@@ -91,7 +92,11 @@ const stepOf = ({ id, title, opening }: AnyPlace): PlaceStep => ({ placeId: id, 
 
 const opensOnItsOwn = ({ opening }: AnyPlace): boolean => opening.by !== 'hand';
 
-export const createInterfaceMap = ({ places, capabilities }: InterfaceMapConfig): InterfaceMap => {
+export const createInterfaceMap = ({
+  places,
+  capabilities,
+  ignoredWords = [],
+}: InterfaceMapConfig): InterfaceMap => {
   const index = byId(places);
   const capabilityIds = new Set(capabilities.map(({ id }) => id));
   const trails = new Map(places.map((place) => [place.id, trailIn(index, place)]));
@@ -111,7 +116,7 @@ export const createInterfaceMap = ({ places, capabilities }: InterfaceMapConfig)
       capabilityId: descriptor.id,
     }));
   });
-  const wordSearch = createWordSearch(places.map(documentOf));
+  const wordSearch = createWordSearch(places.map(documentOf), { ignoredWords });
   const trailOf = (id: string): readonly AnyPlace[] => trails.get(id) ?? [];
   const placeAt: InterfaceMap['placeAt'] = (address) => closestPlace(places, address);
   return {

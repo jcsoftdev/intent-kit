@@ -35,6 +35,18 @@ test.each([
   expect(search.search(query)).toEqual(expected);
 });
 
+test('ignores the words it is told to, however often they match', () => {
+  const documents = [
+    { item: 'noise', fields: [{ text: 'the of the table', weight: 1 }] },
+    { item: 'hours', fields: [{ text: 'opening hours', weight: 1 }] },
+  ];
+  const query = 'the hours of the shop';
+  expect(createWordSearch(documents).search(query)).toEqual(['noise', 'hours']);
+  expect(createWordSearch(documents, { ignoredWords: ['The', 'of'] }).search(query)).toEqual([
+    'hours',
+  ]);
+});
+
 test('ranks the match on the heavier field first and honours limit and accepts', () => {
   expect(search.search('lista de carta')).toEqual(['menu', 'orders']);
   expect(search.search('lista de carta', { limit: 1 })).toEqual(['menu']);

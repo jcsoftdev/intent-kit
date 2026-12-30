@@ -20,6 +20,11 @@ export type AgentMove =
   | { readonly tool: 'ask'; readonly question: string; readonly options?: readonly string[] }
   | { readonly tool: 'finish'; readonly message: string };
 
+export interface UnreadableMove {
+  readonly tool: 'unreadable';
+  readonly reason?: string;
+}
+
 export type AgentTool = AgentMove['tool'];
 
 export interface ActionView {
@@ -62,10 +67,19 @@ export interface MissingView {
 }
 
 export type AgentObservation =
-  | { readonly result: 'actions'; readonly actions: readonly ActionView[] }
+  | {
+      readonly result: 'actions';
+      readonly actions: readonly ActionView[];
+      readonly notForThisRole?: readonly string[];
+    }
   | { readonly result: 'places'; readonly places: readonly PlaceView[] }
   | { readonly result: 'found'; readonly option: OptionView }
-  | { readonly result: 'choices'; readonly options: readonly OptionView[] }
+  | {
+      readonly result: 'choices';
+      readonly options: readonly OptionView[];
+      readonly path?: string;
+      readonly noneMatches?: true;
+    }
   | { readonly result: 'notFound'; readonly nearest: readonly OptionView[] }
   | { readonly result: 'missing'; readonly fields: readonly MissingView[] }
   | { readonly result: 'refused'; readonly reason: string }
@@ -73,10 +87,10 @@ export type AgentObservation =
   | { readonly result: 'alreadyDone' }
   | { readonly result: 'repeated' }
   | { readonly result: 'nothingToChoose' }
-  | { readonly result: 'unreadableMove' };
+  | { readonly result: 'unreadableMove'; readonly reason?: string };
 
 export interface AgentExchange {
-  readonly move: AgentMove | { readonly tool: 'unreadable' };
+  readonly move: AgentMove | UnreadableMove;
   readonly observation: AgentObservation;
 }
 
@@ -96,7 +110,7 @@ export interface AgentModel {
   next(
     request: AgentModelRequest,
     options: { signal: AbortSignal },
-  ): Promise<AgentMove | undefined>;
+  ): Promise<AgentMove | UnreadableMove | undefined>;
 }
 
 export type Clarifiable = Extract<Interpretation, { status: 'incomplete' | 'ambiguous' }>;

@@ -8,6 +8,8 @@
 - Add the `replied` interpretation and session state, for a question or an answer in words. Exhaustive switches over `SessionState` or `Interpretation` need a new case.
 - A plan can carry `confirm: true` to ask for a confirmation its capability would skip. It cannot remove one.
 - Add `InterpretationService.catalogFor`, `createPlaceResolver`, `createWordSearch` and `createScriptedAgentModel`.
+- An ambiguous interpretation carries `noneMatches: true` when no record has the name that was given and the options are only the nearest ones.
+- What the agent observes explains itself: which field a choice is for, why a move could not be read, and which actions exist for another role (`capabilities`). `ignoredWords` leaves filler words out of the action and place searches.
 - Every package moves to 0.3.0 in lockstep.
 
 ## 0.2.1

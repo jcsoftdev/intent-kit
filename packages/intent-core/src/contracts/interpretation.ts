@@ -88,6 +88,7 @@ export type Interpretation =
       readonly status: 'ambiguous';
       readonly draft?: Draft;
       readonly candidates: readonly AmbiguityCandidate[];
+      readonly noneMatches?: true;
     } & PursuitMarks)
   | {
       readonly status: 'replied';

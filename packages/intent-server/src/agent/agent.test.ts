@@ -260,6 +260,80 @@ describe('what the model is told', () => {
   });
 });
 
+describe('what an observation explains', () => {
+  test('says when no record has the name it was given', async () => {
+    const resolver = createInMemoryEntityResolver<Principal>({
+      entity: 'table',
+      records: () => TABLES,
+    });
+    const h = harness([act('tables.open', { tableId: 'table 9' }), finish], {
+      resolver: {
+        ...resolver,
+        resolve: async () => ({
+          status: 'notFound',
+          nearest: [{ id: 'secret-4', label: 'Table 4' }],
+        }),
+      },
+    });
+    await h.pursue();
+    expect(h.lastSeen()).toEqual({
+      result: 'choices',
+      path: 'tableId',
+      noneMatches: true,
+      options: [{ label: 'Table 4' }],
+    });
+  });
+
+  test('gives the reason a move could not be read', async () => {
+    const h = harness([]);
+    const seen: AgentModelRequest[] = [];
+    const agent = createIntentAgent<Principal, Role>({
+      service: createInterpretationService<Principal, Role>({
+        capabilities,
+        schema: createZodSchemaAdapter(),
+        rolesOf,
+        resolvers: [tables, createPlaceResolver({ map, rolesOf })],
+        ids: createSequentialIdSource('plan-'),
+        clock: h.clock,
+      }),
+      map,
+      rolesOf,
+      clock: h.clock,
+      model: {
+        next: async (request) => {
+          seen.push(request);
+          return seen.length === 1 ? { tool: 'unreadable', reason: 'an unknown number' } : finish;
+        },
+      },
+    });
+    await agent.pursue(host, utterance(), { signal: new AbortController().signal });
+    expect(seen.at(-1)?.exchanges.at(-1)).toEqual({
+      move: { tool: 'unreadable' },
+      observation: { result: 'unreadableMove', reason: 'an unknown number' },
+    });
+  });
+
+  test('says what another role could do', async () => {
+    const h = harness([{ tool: 'findAction', query: 'opening hours' }, finish], { capabilities });
+    await h.pursue(host);
+    expect(h.lastSeen()).toMatchObject({ notForThisRole: ['Change the opening hours'] });
+    const other = harness([{ tool: 'findAction', query: 'opening hours' }, finish], {
+      capabilities,
+    });
+    await other.pursue(admin);
+    expect(other.lastSeen()).not.toHaveProperty('notForThisRole');
+  });
+
+  test('keeps the actions it already used at hand', async () => {
+    const h = harness([finish]);
+    const step: GoalStep = { kind: 'action', capabilityId: 'orders.cancel', outcome: 'done' };
+    await h.pursue(host, { trail: { goal: 'see the floor', steps: [step] } });
+    expect(h.model.requests().at(0)?.exchanges.at(0)?.observation).toMatchObject({
+      actions: expect.arrayContaining([expect.objectContaining({ id: 'orders.cancel' })]),
+    });
+  });
+});
+
 describe('private records', () => {
   const privateEntities = ['table'];
 
@@ -273,6 +347,7 @@ describe('private records', () => {
     });
     expect(h.lastSeen()).toEqual({
       result: 'choices',
+      path: 'tableId',
       options: [{ label: '[private]' }, { label: '[private]' }],
     });
   });

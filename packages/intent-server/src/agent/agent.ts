@@ -5,6 +5,7 @@ import {
   systemClock,
 } from '@jcsoftdev/intent-core';
 import type {
+  AnyDescriptor,
   Clock,
   CurrentAddress,
   EntityResolver,
@@ -54,6 +55,7 @@ export type CompletePlan = Extract<Interpretation, { status: 'complete' }>;
 export interface IntentAgentConfig<TPrincipal, TRole extends string> {
   readonly service: Pick<InterpretationService<TPrincipal>, 'interpret' | 'catalogFor'>;
   readonly map: InterfaceMap;
+  readonly capabilities?: readonly AnyDescriptor[];
   readonly model: AgentModel;
   readonly rolesOf: (principal: TPrincipal) => PrincipalRoles<TRole>;
   readonly lookUps?: readonly EntityResolver<TPrincipal>[];
@@ -64,6 +66,7 @@ export interface IntentAgentConfig<TPrincipal, TRole extends string> {
     utterance: Utterance,
   ) => string | undefined | Promise<string | undefined>;
   readonly limits?: Partial<AgentLimits>;
+  readonly ignoredWords?: readonly string[];
   readonly clock?: Clock;
   readonly onMove?: (exchange: AgentExchange) => void;
 }
@@ -80,12 +83,16 @@ type MoveOutcome =
   | { readonly settled: Outcome<Interpretation> }
   | { readonly observation: AgentObservation; readonly pending?: Clarifiable };
 
-const ACTIONS_SHOWN = 6;
+const ACTIONS_SHOWN = 8;
 const PLACES_SHOWN = 4;
 const REPEATS_ALLOWED = 2;
-const ALIAS_WEIGHT = 3;
-const EXAMPLE_WEIGHT = 2;
-const DESCRIPTION_WEIGHT = 1;
+const ALIAS_WEIGHT = 1.5;
+const EXAMPLE_WEIGHT = 1.2;
+const PATTERN_WEIGHT = 1;
+const PLACE_WEIGHT = 0.4;
+const DESCRIPTION_WEIGHT = 0.2;
+const SLOT = /\{[^}]*\}/g;
+const RESERVED_SHOWN = 2;
 
 const NOTHING: Interpretation = { status: 'unsupported', suggestions: [] };
 
@@ -98,22 +105,33 @@ const timedOut: Failure = { stage: 'interpretation', code: 'INTERPRETER_TIMEOUT'
 
 const settledAs = (value: Interpretation): MoveOutcome => ({ settled: { ok: true, value } });
 
-const actionSearchOf = (view: ServerCatalogView, map: InterfaceMap, role: string) =>
+const actionSearchOf = <TItem>(
+  items: readonly TItem[],
+  descriptorOf: (item: TItem) => AnyDescriptor,
+  map: InterfaceMap,
+  role: string,
+  ignoredWords: readonly string[],
+) =>
   createWordSearch(
-    view.entries.map((entry) => {
-      const { descriptor } = entry;
+    items.map((item) => {
+      const descriptor = descriptorOf(item);
       return {
-        item: entry,
+        item,
         fields: [
           ...descriptor.aliases.map((text) => ({ text, weight: ALIAS_WEIGHT })),
           ...descriptor.examples.map((text) => ({ text, weight: EXAMPLE_WEIGHT })),
           ...map
             .placesOf(descriptor.id, role)
-            .map((place) => ({ text: pathOf(map, place), weight: DESCRIPTION_WEIGHT })),
+            .map((place) => ({ text: pathOf(map, place), weight: PLACE_WEIGHT })),
           { text: descriptor.description, weight: DESCRIPTION_WEIGHT },
+          ...descriptor.patterns.map((pattern) => ({
+            text: pattern.replace(SLOT, ' '),
+            weight: PATTERN_WEIGHT,
+          })),
         ],
       };
     }),
+    { ignoredWords },
   );
 
 const wasAlreadyDone = (
@@ -149,6 +167,11 @@ const matchesPath = (declared: string, concrete: string): boolean => {
   );
 };
 
+const pathOfChoice = ({
+  candidates: [first],
+}: Extract<Clarifiable, { status: 'ambiguous' }>): { readonly path?: string } =>
+  first?.kind === 'entity' ? { path: first.path } : {};
+
 const isPrivatePathOf =
   (entry: CatalogEntry, privateEntities: ReadonlySet<string>) =>
   (path: string): boolean =>
@@ -166,8 +189,9 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
 ): IntentAgent<TPrincipal> => {
   const limits = { ...DEFAULT_AGENT_LIMITS, ...config.limits };
   const clock = config.clock ?? systemClock;
-  const { map, model, service } = config;
+  const { map, model, service, ignoredWords = [] } = config;
   const privateEntities = new Set(config.privateEntities ?? []);
+  const offered = (config.capabilities ?? []).filter(({ agent }) => agent !== 'never');
   const lookUps = new Map(
     (config.lookUps ?? [])
       .filter(({ entity }) => !privateEntities.has(entity))
@@ -229,7 +253,12 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
         };
       case 'ambiguous':
         return {
-          observation: { result: 'choices', options: candidateViews(value, isPrivatePath) },
+          observation: {
+            result: 'choices',
+            options: candidateViews(value, isPrivatePath),
+            ...pathOfChoice(value),
+            ...(value.noneMatches === undefined ? {} : { noneMatches: value.noneMatches }),
+          },
           pending: { ...value, ...marks },
         };
       case 'replied':
@@ -270,7 +299,20 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
   ): Promise<Outcome<Interpretation> | undefined> => {
     const role = config.rolesOf(principal).active;
     const view = service.catalogFor(principal);
-    const actions = actionSearchOf(view, map, role);
+    const actions = actionSearchOf(
+      view.entries,
+      ({ descriptor }) => descriptor,
+      map,
+      role,
+      ignoredWords,
+    );
+    const everyAction = actionSearchOf(
+      offered,
+      (descriptor) => descriptor,
+      map,
+      role,
+      ignoredWords,
+    );
     const from = addressOf(utterance);
     const here = from === undefined ? undefined : map.placeAt(from);
     const goal = utterance.context.trail?.goal ?? utterance.text;
@@ -279,12 +321,22 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
     );
     let pending: Clarifiable | undefined;
 
-    const actionsFor = (query: string): AgentObservation => ({
-      result: 'actions',
-      actions: actions
-        .search(query, { limit: ACTIONS_SHOWN })
-        .map((entry) => actionView(entry, map, role)),
-    });
+    const usedSoFar = view.entries.filter(({ descriptor }) =>
+      steps.some((step) => step.kind === 'action' && step.capabilityId === descriptor.id),
+    );
+    const actionsFor = (query: string, known: readonly CatalogEntry[] = []): AgentObservation => {
+      const found = actions.search(query, { limit: ACTIONS_SHOWN });
+      const reserved = everyAction
+        .search(query, { limit: RESERVED_SHOWN })
+        .filter(({ roles }) => !roles.includes(role));
+      return {
+        result: 'actions',
+        actions: [...new Set([...known, ...found])].map((entry) => actionView(entry, map, role)),
+        ...(reserved.length === 0
+          ? {}
+          : { notForThisRole: reserved.map(({ description }) => description) }),
+      };
+    };
 
     const perform = async (move: AgentMove): Promise<MoveOutcome> => {
       switch (move.tool) {
@@ -324,7 +376,7 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
     };
 
     const exchanges: AgentExchange[] = [
-      { move: { tool: 'findAction', query: goal }, observation: actionsFor(goal) },
+      { move: { tool: 'findAction', query: goal }, observation: actionsFor(goal, usedSoFar) },
     ];
     const record = (exchange: AgentExchange): void => {
       exchanges.push(exchange);
@@ -348,8 +400,15 @@ export const createIntentAgent = <TPrincipal, TRole extends string>(
       };
       const move = await model.next(request, { signal });
       signal.throwIfAborted();
-      if (move === undefined) {
-        record({ move: { tool: 'unreadable' }, observation: { result: 'unreadableMove' } });
+      if (move === undefined || move.tool === 'unreadable') {
+        const reason = move?.reason;
+        record({
+          move: { tool: 'unreadable' },
+          observation: {
+            result: 'unreadableMove',
+            ...(reason === undefined ? {} : { reason }),
+          },
+        });
         continue;
       }
       const signature = JSON.stringify(move);
